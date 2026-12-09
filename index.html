@@ -50,6 +50,8 @@
     }
     .header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 1rem; }
     .actions { flex-wrap: wrap; }
+    .views { margin-bottom: .8rem; }
+    .views button[aria-pressed="true"] { background: #293829; }
     .accent { background: var(--accent); border-color: var(--accent); color: #151e12; font-weight: 680; }
     details { position: relative; margin-left: auto; }
     summary { display: flex; align-items: center; list-style: none; }
@@ -106,6 +108,17 @@
     .editor { display: flex; flex-direction: column; min-width: 0; }
     .panel-heading { justify-content: space-between; flex-wrap: wrap; padding: .65rem .8rem; }
     .editor .panel-heading { border-bottom: 1px solid var(--edge); }
+    .size-form { flex: 1 0 100%; }
+    .size-form[hidden] { display: none; }
+    input[type="number"] {
+      width: 4.25rem;
+      min-height: 2.35rem;
+      padding: .35rem;
+      border: 1px solid var(--edge);
+      border-radius: .45rem;
+      background: var(--control);
+      color: var(--text);
+    }
     .canvas-area {
       display: grid;
       flex: 1;
@@ -119,31 +132,33 @@
       background: repeating-conic-gradient(#354043 0% 25%, #2d373a 0% 50%) 0 0 / calc(var(--checker-size) * 2) calc(var(--checker-size) * 2);
     }
     .artboard {
-      --cell: 6.25%;
+      --cell-x: 6.25%;
+      --cell-y: 6.25%;
       position: relative;
-      width: min(100%, 26rem);
+      width: min(100%, 26rem, var(--board-width, 26rem));
       aspect-ratio: 1;
       box-shadow: 0 0 0 1px #546164, 0 .6rem 1.5rem #0004;
     }
-    .artboard.checker { background-size: calc(var(--cell) * 2) calc(var(--cell) * 2); }
+    .artboard.checker { background-size: calc(var(--cell-x) * 2) calc(var(--cell-y) * 2); }
     canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
     .artboard canvas, .pixel-grid, .keyboard-pixel { position: absolute; inset: 0; }
     #drawing { cursor: crosshair; touch-action: none; }
     #onion, .pixel-grid, .keyboard-pixel { pointer-events: none; }
     .pixel-grid {
       background-image: linear-gradient(to right, #0c151b55 1px, transparent 1px), linear-gradient(to bottom, #0c151b55 1px, transparent 1px);
-      background-size: var(--cell) var(--cell);
+      background-size: var(--cell-x) var(--cell-y);
     }
     .keyboard-pixel {
       display: none;
       inset: var(--cursor-y, 0%) auto auto var(--cursor-x, 0%);
-      width: var(--cell);
-      height: var(--cell);
+      width: var(--cell-x);
+      height: var(--cell-y);
       box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #161b1d;
     }
     #drawing:focus-visible ~ .keyboard-pixel { display: block; }
     .option { gap: .4rem; font-size: .875rem; color: var(--muted); }
     .preview-image { width: 100%; aspect-ratio: 1; border: 1px solid var(--edge); }
+    .preview-image canvas, .frame canvas { object-fit: contain; }
     .playback { justify-content: space-between; flex-wrap: wrap; margin-top: .7rem; }
     #play { min-width: 6.25rem; }
     .speed { display: grid; gap: .35rem; margin-top: .85rem; color: var(--muted); font-size: .875rem; }
@@ -166,6 +181,29 @@
     .frame canvas { width: 3.25rem; height: 3.25rem; --checker-size: 5px; }
     .frame[aria-pressed="true"] { background: #293829; }
     .frame[data-playing] { outline: 1px dashed var(--accent); outline-offset: 1px; }
+    .montage-settings { padding: 0 .8rem .65rem; }
+    .montage-settings select { font-size: 1rem; }
+    .montage-size { margin-left: auto; }
+    .montage-stage {
+      min-height: 13rem;
+      max-height: 70vh;
+      padding: 1rem;
+      overflow: auto;
+      background: #171c1e;
+      border-block: 1px solid var(--edge);
+    }
+    .montage-empty { padding: 4.5rem 0; text-align: center; color: var(--muted); }
+    .montage-art {
+      position: relative;
+      width: var(--montage-width);
+      margin-inline: auto;
+      box-shadow: 0 0 0 1px #546164;
+    }
+    .montage-art.fit { max-width: min(100%, var(--fit-width)); }
+    .montage-art canvas { height: auto; cursor: pointer; }
+    .sprite-outline { position: absolute; outline: 1px solid var(--accent); pointer-events: none; }
+    .sprite-card { width: 4.5rem; }
+    .sprite-card span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     #notice { min-height: 1.3rem; margin-top: .5rem; color: var(--muted); font-size: .875rem; }
 
     @media (max-width: 880px) {
@@ -192,11 +230,18 @@
             <button id="export-gif" type="button">Animiertes GIF (4×)</button>
             <button id="export-sheet" type="button">Spritesheet (PNG)</button>
             <button id="export-png" type="button">Aktuelles Bild (PNG)</button>
+            <button id="export-montage" type="button" disabled>Montage (PNG)</button>
           </div>
         </details>
       </div>
     </header>
 
+    <nav class="actions views" aria-label="Ansicht">
+      <button id="show-drawing" type="button" aria-controls="drawing-view" aria-pressed="true">Zeichnen</button>
+      <button id="show-montage" type="button" aria-controls="montage-view" aria-pressed="false">Sprite-Montage</button>
+    </nav>
+
+    <div id="drawing-view">
     <div class="workspace">
       <section class="panel tools" aria-labelledby="tools-heading">
         <h2 id="tools-heading">Werkzeuge</h2>
@@ -214,9 +259,15 @@
           <div class="actions">
             <select id="size" aria-label="Bildgröße">
               <option value="8">8 × 8</option>
+              <option value="12">12 × 12</option>
               <option value="16" selected>16 × 16</option>
               <option value="24">24 × 24</option>
               <option value="32">32 × 32</option>
+              <option value="48">48 × 48</option>
+              <option value="64">64 × 64</option>
+              <option value="96">96 × 96</option>
+              <option value="128">128 × 128</option>
+              <option value="custom">Eigene Größe …</option>
             </select>
             <button id="undo" type="button" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
             <button id="redo" type="button" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">↷</button>
@@ -225,6 +276,11 @@
             <label class="option"><input id="grid-toggle" type="checkbox" checked> Raster</label>
             <label class="option" title="Zeigt das vorige Einzelbild transparent an"><input id="onion-toggle" type="checkbox"> Onion Skin</label>
           </div>
+          <form class="actions size-form" id="custom-size" hidden>
+            <label class="option">Breite <input id="custom-width" type="number" min="1" max="128" required></label>
+            <label class="option">Höhe <input id="custom-height" type="number" min="1" max="128" required></label>
+            <button type="submit">Anwenden</button>
+          </form>
         </div>
         <div class="canvas-area">
           <div class="artboard checker" id="artboard">
@@ -263,6 +319,52 @@
       </div>
       <div class="frames" id="frames" role="group" aria-label="Einzelbilder"></div>
     </section>
+    </div>
+
+    <section class="panel" id="montage-view" aria-labelledby="montage-heading" hidden>
+      <div class="panel-heading">
+        <h2 id="montage-heading">Sprite-Montage</h2>
+        <div class="actions">
+          <button id="add-sprite" type="button">Aktuelles Bild hinzufügen</button>
+          <button id="add-all-sprites" type="button">Alle Bilder hinzufügen</button>
+          <button id="import-sprite" type="button">PNG importieren</button>
+          <input id="sprite-files" type="file" accept=".png,image/png" multiple hidden>
+        </div>
+      </div>
+      <div class="actions montage-settings">
+        <label class="option">Spalten
+          <select id="sprite-columns">
+            <option value="0">Eine Reihe</option>
+          </select>
+        </label>
+        <label class="option">Abstand (px) <input id="sprite-gap" type="number" min="0" max="32" value="0"></label>
+        <label class="option">Ansicht
+          <select id="sprite-zoom">
+            <option value="fit">Einpassen</option>
+            <option value="1">100 %</option><option value="2">200 %</option><option value="4">400 %</option>
+          </select>
+        </label>
+        <span class="timeline-info montage-size" id="montage-size"></span>
+      </div>
+      <div class="montage-stage">
+        <p class="montage-empty" id="montage-empty">Füge ein Einzelbild aus der Zeitleiste oder eine PNG-Datei hinzu.</p>
+        <div class="montage-art checker" id="montage-art" hidden>
+          <canvas id="montage-canvas" aria-label="Zusammengesetzte Sprite-Vorschau"></canvas>
+          <span class="sprite-outline" id="sprite-outline" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div class="panel-heading">
+        <span class="timeline-info" id="sprite-count"></span>
+        <div class="actions">
+          <button id="sprite-undo" type="button" title="Rückgängig (Strg+Z)" aria-label="Rückgängig">↶</button>
+          <button id="sprite-redo" type="button" title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen">↷</button>
+          <button id="sprite-left" type="button" title="Nach links verschieben" aria-label="Sprite nach links verschieben">←</button>
+          <button id="sprite-right" type="button" title="Nach rechts verschieben" aria-label="Sprite nach rechts verschieben">→</button>
+          <button id="sprite-remove" type="button">Sprite entfernen</button>
+        </div>
+      </div>
+      <div class="frames" id="sprites" role="group" aria-label="Sprites in der Montage"></div>
+    </section>
     <p id="notice" role="status"></p>
   </main>
 
@@ -270,18 +372,29 @@
     'use strict';
 
     const byId = (id) => document.getElementById(id);
-    const sizes = [8, 16, 24, 32];
+    const sizes = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+    const maxDimension = 128;
     const maxFrames = 64;
+    const maxSprites = 32;
+    const maxSpriteDimension = 256;
     const palette = [
       ['Schwarz', '#161b22'], ['Weiß', '#f4f5eb'], ['Grau', '#a4adb5'], ['Blau', '#638ef0'],
       ['Dunkelblau', '#34447f'], ['Türkis', '#62d9d0'], ['Mintgrün', '#c4f28a'], ['Grün', '#57a768'],
       ['Gelb', '#f9d568'], ['Orange', '#f7a060'], ['Rot', '#ed6380'], ['Lila', '#b08af2']
     ];
 
-    const blankFrame = (width) => Array(width * width).fill(null);
-    let size = 16;
-    let frames = [blankFrame(size)];
+    const blankFrame = (imageWidth, imageHeight) => Array(imageWidth * imageHeight).fill(null);
+    const emptyMontage = () => ({ sprites: [], selected: -1, columns: 0, gap: 0 });
+    const integerInRange = (value, minimum, maximum) =>
+      Number.isInteger(value) && value >= minimum && value <= maximum;
+    let width = 16;
+    let height = 16;
+    let frames = [blankFrame(width, height)];
     let selected = 0;
+    let montage = emptyMontage();
+    let spritePlacements = [];
+    let projectGeneration = 0;
+    let projectLoad = 0;
     let tool = 'brush';
     let stroke = null;
     let cursor = { x: 0, y: 0 };
@@ -298,6 +411,11 @@
     const loopInput = byId('loop');
     const playButton = byId('play');
     const toolButtons = document.querySelectorAll('[data-tool]');
+    const drawingView = byId('drawing-view');
+    const montageView = byId('montage-view');
+    const montageArt = byId('montage-art');
+    const montageCanvas = byId('montage-canvas');
+    const spriteList = byId('sprites');
     let playbackTimer = null;
     let previewIndex = 0;
 
@@ -307,19 +425,19 @@
       for (let index = 0; index < pixels.length; index++) {
         if (pixels[index] === null) continue;
         context.fillStyle = pixels[index];
-        context.fillRect(offset + index % size, Math.floor(index / size), 1, 1);
+        context.fillRect(offset + index % width, Math.floor(index / width), 1, 1);
       }
       context.globalAlpha = 1;
     }
 
     function redraw(canvas, pixels, opacity = 1) {
-      canvas.getContext('2d').clearRect(0, 0, size, size);
+      canvas.getContext('2d').clearRect(0, 0, width, height);
       if (pixels) paintCanvas(canvas, pixels, opacity);
     }
 
     function resizeCanvas(canvas) {
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = width;
+      canvas.height = height;
     }
 
     function redrawOnion() {
@@ -366,20 +484,65 @@
 
     function renderProject() {
       [drawing, onion, preview].forEach(resizeCanvas);
-      artboard.style.setProperty('--cell', `${100 / size}%`);
-      byId('size').value = size;
-      setCursor(Math.min(cursor.x, size - 1), Math.min(cursor.y, size - 1));
+      artboard.style.setProperty('--cell-x', `${100 / width}%`);
+      artboard.style.setProperty('--cell-y', `${100 / height}%`);
+      artboard.style.setProperty('--board-width', `${26 * width / height}rem`);
+      artboard.style.aspectRatio = `${width} / ${height}`;
+      updateSizeControls();
+      setCursor(Math.min(cursor.x, width - 1), Math.min(cursor.y, height - 1));
       renderFrames();
     }
 
-    function redrawStroke() {
-      redraw(drawing, frames[selected]);
-      redraw(frameList.children[selected].firstChild, frames[selected]);
-      if (playbackTimer === null) redraw(preview, frames[selected]);
+    function updateSizeControls() {
+      const preset = width === height && sizes.includes(width);
+      byId('size').value = preset ? width : 'custom';
+      byId('custom-size').hidden = preset;
+      byId('custom-width').value = width;
+      byId('custom-height').value = height;
+    }
+
+    function resizeProject(newWidth, newHeight) {
+      if (stroke || (width === newWidth && height === newHeight)) {
+        updateSizeControls();
+        return;
+      }
+      stopPlayback();
+      remember();
+      const overlapWidth = Math.min(width, newWidth);
+      const overlapHeight = Math.min(height, newHeight);
+      frames = frames.map((pixels) => {
+        const resized = blankFrame(newWidth, newHeight);
+        for (let y = 0; y < overlapHeight; y++) {
+          for (let x = 0; x < overlapWidth; x++) resized[y * newWidth + x] = pixels[y * width + x];
+        }
+        return resized;
+      });
+      width = newWidth;
+      height = newHeight;
+      renderProject();
+      revealSelectedFrame();
+    }
+
+    function redrawStroke(indices, color) {
+      const canvases = [drawing, frameList.children[selected].firstChild];
+      if (playbackTimer === null || previewIndex === selected) canvases.push(preview);
+      for (const canvas of canvases) {
+        const context = canvas.getContext('2d');
+        if (color !== null) context.fillStyle = color;
+        for (const index of indices) {
+          const x = index % width;
+          const y = Math.floor(index / width);
+          if (color === null) context.clearRect(x, y, 1, 1);
+          else context.fillRect(x, y, 1, 1);
+        }
+      }
     }
 
     function snapshot(includePlayback) {
-      const state = { size, selected, frames: frames.map((pixels) => pixels.slice()) };
+      const state = {
+        width, height, selected, frames: frames.slice(),
+        montage: { ...montage, sprites: montage.sprites.slice() }
+      };
       if (includePlayback) {
         state.fps = speedInput.value;
         state.loop = loopInput.checked;
@@ -390,6 +553,8 @@
     function updateHistoryButtons() {
       byId('undo').disabled = undoStack.length === 0;
       byId('redo').disabled = redoStack.length === 0;
+      byId('sprite-undo').disabled = byId('undo').disabled;
+      byId('sprite-redo').disabled = byId('redo').disabled;
     }
 
     function remember(includePlayback = false) {
@@ -404,7 +569,7 @@
       stopPlayback();
       const state = from.pop();
       to.push(snapshot('fps' in state));
-      ({ size, selected, frames } = state);
+      ({ width, height, selected, frames, montage } = state);
       if ('fps' in state) {
         speedInput.value = state.fps;
         loopInput.checked = state.loop;
@@ -412,6 +577,7 @@
       }
       renderProject();
       revealSelectedFrame();
+      renderMontage();
     }
 
     function revealSelectedFrame() {
@@ -466,15 +632,15 @@
 
     function pixelAt(event) {
       const bounds = drawing.getBoundingClientRect();
-      const x = Math.floor((event.clientX - bounds.left) * size / bounds.width);
-      const y = Math.floor((event.clientY - bounds.top) * size / bounds.height);
-      return x >= 0 && x < size && y >= 0 && y < size ? { x, y } : null;
+      const x = Math.floor((event.clientX - bounds.left) * width / bounds.width);
+      const y = Math.floor((event.clientY - bounds.top) * height / bounds.height);
+      return x >= 0 && x < width && y >= 0 && y < height ? { x, y } : null;
     }
 
     function setCursor(x, y) {
       cursor = { x, y };
-      artboard.style.setProperty('--cursor-x', `${100 * x / size}%`);
-      artboard.style.setProperty('--cursor-y', `${100 * y / size}%`);
+      artboard.style.setProperty('--cursor-x', `${100 * x / width}%`);
+      artboard.style.setProperty('--cursor-y', `${100 * y / height}%`);
     }
 
     function drawLine(start, end, apply) {
@@ -485,7 +651,7 @@
       const stepY = Math.sign(end.y - y);
       let error = dx + dy;
       while (true) {
-        apply(y * size + x);
+        apply(y * width + x);
         if (x === end.x && y === end.y) return;
         const doubledError = 2 * error;
         if (doubledError >= dy) { error += dy; x += stepX; }
@@ -494,7 +660,7 @@
     }
 
     function floodFill(point, pixels, color, apply) {
-      const first = point.y * size + point.x;
+      const first = point.y * width + point.x;
       const original = pixels[first];
       if (original === color) return;
       const pending = [first];
@@ -502,23 +668,21 @@
         const position = pending.pop();
         if (pixels[position] !== original) continue;
         apply(position);
-        const x = position % size;
+        const x = position % width;
         if (x > 0) pending.push(position - 1);
-        if (x + 1 < size) pending.push(position + 1);
-        if (position >= size) pending.push(position - size);
-        if (position + size < pixels.length) pending.push(position + size);
+        if (x + 1 < width) pending.push(position + 1);
+        if (position >= width) pending.push(position - width);
+        if (position + width < pixels.length) pending.push(position + width);
       }
     }
 
     function paint(point, change) {
-      const pixels = frames[selected];
-      let changed = false;
+      const pixels = change.remembered ? frames[selected] : frames[selected].slice();
+      const changed = [];
       const apply = (index) => {
         if (pixels[index] === change.color) return;
-        if (!change.remembered) remember();
-        change.remembered = true;
         pixels[index] = change.color;
-        changed = true;
+        changed.push(index);
       };
       if (change.tool === 'fill') {
         floodFill(point, pixels, change.color, apply);
@@ -526,7 +690,13 @@
         drawLine(change.last || point, point, apply);
       }
       change.last = point;
-      if (changed) redrawStroke();
+      if (changed.length === 0) return;
+      if (!change.remembered) {
+        remember();
+        frames[selected] = pixels;
+        change.remembered = true;
+      }
+      redrawStroke(changed, change.color);
     }
 
     function newStroke() {
@@ -592,10 +762,14 @@
 
     function exportPng(images, filename) {
       const sheet = document.createElement('canvas');
-      sheet.width = size * images.length;
-      sheet.height = size;
-      images.forEach((pixels, index) => paintCanvas(sheet, pixels, 1, index * size));
-      sheet.toBlob((blob) => {
+      sheet.width = width * images.length;
+      sheet.height = height;
+      images.forEach((pixels, index) => paintCanvas(sheet, pixels, 1, index * width));
+      downloadPng(sheet, filename);
+    }
+
+    function downloadPng(canvas, filename) {
+      canvas.toBlob((blob) => {
         if (blob) download(blob, filename);
         else byId('notice').textContent = 'PNG konnte nicht erstellt werden.';
       }, 'image/png');
@@ -634,7 +808,7 @@
       return { table, indices };
     }
 
-    function gifImageData(indices, width, scale) {
+    function gifImageData(indices, frameWidth, frameHeight, scale) {
       const compressed = [];
       const dictionary = new Map();
       let nextCode = 258;
@@ -652,13 +826,15 @@
 
       writeCode(256);
       let prefix = indices[0];
-      const scaledWidth = width * scale;
-      for (let y = 0; y < scaledWidth; y++) {
+      const scaledWidth = frameWidth * scale;
+      for (let y = 0; y < frameHeight * scale; y++) {
+        const row = Math.floor(y / scale) * frameWidth;
         for (let x = y === 0 ? 1 : 0; x < scaledWidth; x++) {
-          const pixel = indices[Math.floor(y / scale) * width + Math.floor(x / scale)];
+          const pixel = indices[row + Math.floor(x / scale)];
           const key = prefix * 256 + pixel;
-          if (dictionary.has(key)) {
-            prefix = dictionary.get(key);
+          const code = dictionary.get(key);
+          if (code !== undefined) {
+            prefix = code;
             continue;
           }
           writeCode(prefix);
@@ -684,10 +860,9 @@
       const word = (value) => bytes.push(value & 255, value >> 8);
       const ascii = (value) => bytes.push(...Array.from(value, (letter) => letter.charCodeAt(0)));
       const scale = 4;
-      const width = size * scale;
       ascii('GIF89a');
-      word(width);
-      word(width);
+      word(width * scale);
+      word(height * scale);
       bytes.push(0x80, 0, 0, 0, 0, 0, 255, 255, 255);
       if (loopInput.checked) {
         bytes.push(0x21, 0xff, 11);
@@ -704,10 +879,10 @@
         bytes.push(0, 0, 0x2c);
         word(0);
         word(0);
-        word(width);
-        word(width);
+        word(width * scale);
+        word(height * scale);
         bytes.push(0x87, ...table, 8);
-        const compressed = gifImageData(indices, size, scale);
+        const compressed = gifImageData(indices, width, height, scale);
         for (let offset = 0; offset < compressed.length; offset += 255) {
           const block = compressed.slice(offset, offset + 255);
           bytes.push(block.length, ...block);
@@ -718,19 +893,211 @@
       download(new Blob([Uint8Array.from(bytes)], { type: 'image/gif' }), 'pixel-animation.gif');
     }
 
+    function showView(showMontage) {
+      finishStroke();
+      if (showMontage) stopPlayback();
+      drawingView.hidden = showMontage;
+      montageView.hidden = !showMontage;
+      byId('show-drawing').setAttribute('aria-pressed', String(!showMontage));
+      byId('show-montage').setAttribute('aria-pressed', String(showMontage));
+    }
+
+    function finishStroke() {
+      if (!stroke) return;
+      if (drawing.hasPointerCapture(stroke.pointerId)) drawing.releasePointerCapture(stroke.pointerId);
+      stroke = null;
+    }
+
+    function updateMontageZoom() {
+      const zoom = byId('sprite-zoom').value;
+      const fit = zoom === 'fit';
+      const ratio = montageCanvas.width / montageCanvas.height;
+      montageArt.classList.toggle('fit', fit);
+      montageArt.style.setProperty('--montage-width', `${montageCanvas.width * (fit ? 4 : Number(zoom))}px`);
+      montageArt.style.setProperty('--fit-width', `min(${55 * ratio}vh, ${32 * ratio}rem)`);
+    }
+
+    function renderSpriteSelection() {
+      const { selected: index, sprites } = montage;
+      Array.from(spriteList.children).forEach((button, position) => {
+        button.setAttribute('aria-pressed', String(position === index));
+      });
+      const bounds = spritePlacements[index];
+      const outline = byId('sprite-outline');
+      outline.hidden = !bounds;
+      if (bounds) {
+        outline.style.left = `${100 * bounds.x / montageCanvas.width}%`;
+        outline.style.top = `${100 * bounds.y / montageCanvas.height}%`;
+        outline.style.width = `${100 * bounds.canvas.width / montageCanvas.width}%`;
+        outline.style.height = `${100 * bounds.canvas.height / montageCanvas.height}%`;
+      }
+      byId('sprite-left').disabled = index < 1;
+      byId('sprite-right').disabled = index < 0 || index >= sprites.length - 1;
+      byId('sprite-remove').disabled = index < 0;
+    }
+
+    function renderMontage() {
+      const { sprites, columns, gap } = montage;
+      const rowLength = columns || maxSprites;
+      spritePlacements = [];
+      let totalWidth = 0;
+      let y = 0;
+      for (let start = 0; start < sprites.length; start += rowLength) {
+        const row = sprites.slice(start, start + rowLength);
+        const rowHeight = Math.max(...row.map(({ canvas }) => canvas.height));
+        let x = 0;
+        for (const { canvas } of row) {
+          spritePlacements.push({ canvas, x, y: y + rowHeight - canvas.height });
+          x += canvas.width + gap;
+        }
+        totalWidth = Math.max(totalWidth, x - gap);
+        y += rowHeight + gap;
+      }
+      montageCanvas.width = totalWidth || 1;
+      montageCanvas.height = sprites.length ? y - gap : 1;
+      const context = montageCanvas.getContext('2d');
+      for (const { canvas, x, y } of spritePlacements) context.drawImage(canvas, x, y);
+      updateMontageZoom();
+
+      const fragment = document.createDocumentFragment();
+      sprites.forEach(({ name, canvas }, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'frame sprite-card';
+        button.dataset.sprite = index;
+        button.title = name;
+        button.setAttribute('aria-label', `Sprite ${index + 1}: ${name}`);
+        const thumbnail = document.createElement('canvas');
+        thumbnail.width = canvas.width;
+        thumbnail.height = canvas.height;
+        thumbnail.className = 'checker';
+        thumbnail.setAttribute('aria-hidden', 'true');
+        thumbnail.getContext('2d').drawImage(canvas, 0, 0);
+        const label = document.createElement('span');
+        label.textContent = name;
+        button.append(thumbnail, label);
+        fragment.append(button);
+      });
+      spriteList.replaceChildren(fragment);
+      renderSpriteSelection();
+
+      byId('montage-empty').hidden = sprites.length > 0;
+      montageArt.hidden = sprites.length === 0;
+      byId('sprite-count').textContent = `${sprites.length} / ${maxSprites} Sprites`;
+      byId('montage-size').textContent = sprites.length ? `${totalWidth} × ${y - gap} px` : '';
+      byId('sprite-columns').value = columns;
+      byId('sprite-gap').value = gap;
+      const full = sprites.length >= maxSprites;
+      byId('add-sprite').disabled = full;
+      byId('add-all-sprites').disabled = full;
+      byId('import-sprite').disabled = full;
+      byId('export-montage').disabled = !sprites.length;
+    }
+
+    function editMontage(edit) {
+      finishStroke();
+      remember();
+      edit();
+      renderMontage();
+    }
+
+    function appendSprites(sprites) {
+      const added = sprites.slice(0, maxSprites - montage.sprites.length);
+      if (added.length) {
+        editMontage(() => {
+          montage.selected = montage.sprites.length;
+          montage.sprites.push(...added);
+        });
+      }
+      return added.length;
+    }
+
+    function addFramesToMontage(indices) {
+      const available = maxSprites - montage.sprites.length;
+      const sprites = indices.slice(0, available).map((index) => {
+        const canvas = document.createElement('canvas');
+        resizeCanvas(canvas);
+        paintCanvas(canvas, frames[index]);
+        return { name: `Bild ${index + 1}`, canvas };
+      });
+      const added = appendSprites(sprites);
+      byId('notice').textContent = added < indices.length
+        ? `${added} von ${indices.length} Bildern hinzugefügt. Die Montage hat Platz für ${maxSprites} Sprites.`
+        : '';
+    }
+
+    function moveSprite(direction) {
+      const index = montage.selected;
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= montage.sprites.length) return;
+      editMontage(() => {
+        [montage.sprites[index], montage.sprites[target]] = [montage.sprites[target], montage.sprites[index]];
+        montage.selected = target;
+      });
+    }
+
+    const pngPrefix = 'data:image/png;base64,';
+
+    function checkPngHeader(header) {
+      if (header.byteLength < 24) throw new Error('PNG-Kopf fehlt');
+      const data = new DataView(header);
+      if (data.getUint32(0) !== 0x89504e47 || data.getUint32(4) !== 0x0d0a1a0a
+          || data.getUint32(8) !== 13 || data.getUint32(12) !== 0x49484452) throw new Error('Kein PNG');
+      if (!integerInRange(data.getUint32(16), 1, maxSpriteDimension)
+          || !integerInRange(data.getUint32(20), 1, maxSpriteDimension)) throw new Error('PNG zu groß');
+    }
+
+    async function decodeSprite(name, source) {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      return { name, canvas };
+    }
+
+    async function importSprite(file) {
+      if (file.size > 5_000_000) throw new Error('Datei zu groß');
+      checkPngHeader(await file.slice(0, 24).arrayBuffer());
+      const source = URL.createObjectURL(file);
+      try {
+        return await decodeSprite(file.name.slice(0, 120), source);
+      } finally {
+        URL.revokeObjectURL(source);
+      }
+    }
+
+    async function restoreMontage(source) {
+      if (!source || !integerInRange(source.columns, 0, maxSprites) || !integerInRange(source.gap, 0, 32)
+          || !Array.isArray(source.sprites) || source.sprites.length > maxSprites) throw new Error('Ungültige Montage');
+      const sprites = await Promise.all(source.sprites.map(({ name, png }) => {
+        if (typeof name !== 'string' || name.length > 120 || typeof png !== 'string'
+            || !png.startsWith(pngPrefix) || png.length > 600_000) throw new Error('Ungültiges Sprite');
+        const header = atob(png.slice(pngPrefix.length, pngPrefix.length + 32));
+        checkPngHeader(Uint8Array.from(header, (character) => character.charCodeAt(0)).buffer);
+        return decodeSprite(name, png);
+      }));
+      return { sprites, selected: sprites.length ? 0 : -1, columns: source.columns, gap: source.gap };
+    }
+
     function saveProject() {
       const project = {
-        version: 1, size, frames, fps: Number(speedInput.value), loop: loopInput.checked
+        version: 2, width, height, frames, fps: Number(speedInput.value), loop: loopInput.checked,
+        montage: {
+          columns: montage.columns, gap: montage.gap,
+          sprites: montage.sprites.map(({ name, canvas }) => ({ name, png: canvas.toDataURL('image/png') }))
+        }
       };
       download(new Blob([JSON.stringify(project)], { type: 'application/json' }), 'pixel-projekt.json');
     }
 
     function isProject(project) {
-      return project && project.version === 1 && sizes.includes(project.size)
-        && Number.isInteger(project.fps) && project.fps >= 1 && project.fps <= 24
-        && typeof project.loop === 'boolean' && Array.isArray(project.frames)
-        && project.frames.length >= 1 && project.frames.length <= maxFrames
-        && project.frames.every((pixels) => Array.isArray(pixels) && pixels.length === project.size ** 2
+      return integerInRange(project.width, 1, maxDimension) && integerInRange(project.height, 1, maxDimension)
+        && integerInRange(project.fps, 1, 24) && typeof project.loop === 'boolean'
+        && Array.isArray(project.frames) && integerInRange(project.frames.length, 1, maxFrames)
+        && project.frames.every((pixels) => Array.isArray(pixels) && pixels.length === project.width * project.height
           && pixels.every((pixel) => pixel === null || (typeof pixel === 'string' && /^#[\da-f]{6}$/i.test(pixel))));
     }
 
@@ -738,26 +1105,34 @@
       const file = event.target.files[0];
       event.target.value = '';
       if (!file) return;
+      const request = ++projectLoad;
       try {
-        if (file.size > 2_000_000) throw new Error('Datei zu groß');
+        if (file.size > 25_000_000) throw new Error('Datei zu groß');
         const project = JSON.parse(await file.text());
-        if (!isProject(project)) throw new Error('Ungültiges Projekt');
-        if (stroke) {
-          drawing.releasePointerCapture(stroke.pointerId);
-          stroke = null;
+        if (project?.version === 1) {
+          project.width = project.height = project.size;
+        } else if (project?.version !== 2) {
+          throw new Error('Unbekannte Projektversion');
         }
+        if (!isProject(project)) throw new Error('Ungültiges Projekt');
+        const savedMontage = project.version === 1 ? emptyMontage() : await restoreMontage(project.montage);
+        if (request !== projectLoad) return;
+        finishStroke();
         stopPlayback();
         remember(true);
-        ({ size, frames } = project);
+        ({ width, height, frames } = project);
+        montage = savedMontage;
+        projectGeneration++;
         selected = 0;
         speedInput.value = project.fps;
         loopInput.checked = project.loop;
         updateSpeed();
         renderProject();
         revealSelectedFrame();
+        renderMontage();
         byId('notice').textContent = 'Projekt geöffnet.';
       } catch {
-        byId('notice').textContent = 'Die Datei ist kein gültiges Pixel-Projekt.';
+        if (request === projectLoad) byId('notice').textContent = 'Die Datei ist kein gültiges Pixel-Projekt.';
       }
     });
 
@@ -805,8 +1180,8 @@
       const direction = directions[event.key];
       if (direction) {
         event.preventDefault();
-        const clamp = (value) => Math.min(size - 1, Math.max(0, value));
-        setCursor(clamp(cursor.x + direction[0]), clamp(cursor.y + direction[1]));
+        const clamp = (value, limit) => Math.min(limit - 1, Math.max(0, value));
+        setCursor(clamp(cursor.x + direction[0], width), clamp(cursor.y + direction[1], height));
       } else if (event.key === 'Enter' && !stroke) {
         event.preventDefault();
         paint(cursor, newStroke());
@@ -820,7 +1195,7 @@
       selected = Number(button.dataset.frame);
       renderSelection();
     });
-    byId('add').addEventListener('click', () => insertFrame(blankFrame(size)));
+    byId('add').addEventListener('click', () => insertFrame(blankFrame(width, height)));
     byId('duplicate').addEventListener('click', () => insertFrame(frames[selected].slice()));
     byId('move-left').addEventListener('click', () => moveFrame(-1));
     byId('move-right').addEventListener('click', () => moveFrame(1));
@@ -832,29 +1207,87 @@
       });
     });
     byId('size').addEventListener('change', (event) => {
-      const newSize = Number(event.target.value);
-      if (!sizes.includes(newSize) || newSize === size) return;
-      if (stroke) {
-        event.target.value = size;
+      if (event.target.value === 'custom') {
+        byId('custom-size').hidden = false;
+        byId('custom-width').focus();
         return;
       }
-      stopPlayback();
-      remember();
-      const overlap = Math.min(size, newSize);
-      frames = frames.map((pixels) => {
-        const resized = blankFrame(newSize);
-        for (let y = 0; y < overlap; y++) {
-          for (let x = 0; x < overlap; x++) resized[y * newSize + x] = pixels[y * size + x];
-        }
-        return resized;
-      });
-      size = newSize;
-      renderProject();
-      revealSelectedFrame();
+      const newSize = Number(event.target.value);
+      if (sizes.includes(newSize)) resizeProject(newSize, newSize);
+    });
+    byId('custom-size').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const newWidth = byId('custom-width').valueAsNumber;
+      const newHeight = byId('custom-height').valueAsNumber;
+      if (integerInRange(newWidth, 1, maxDimension) && integerInRange(newHeight, 1, maxDimension)) {
+        resizeProject(newWidth, newHeight);
+      }
     });
 
-    byId('undo').addEventListener('click', () => restore(undoStack, redoStack));
-    byId('redo').addEventListener('click', () => restore(redoStack, undoStack));
+    byId('show-drawing').addEventListener('click', () => showView(false));
+    byId('show-montage').addEventListener('click', () => showView(true));
+    byId('add-sprite').addEventListener('click', () => addFramesToMontage([selected]));
+    byId('add-all-sprites').addEventListener('click', () => addFramesToMontage(frames.map((_, index) => index)));
+    byId('import-sprite').addEventListener('click', () => byId('sprite-files').click());
+    byId('sprite-files').addEventListener('change', async (event) => {
+      const files = Array.from(event.target.files);
+      event.target.value = '';
+      if (files.length === 0) return;
+      const generation = projectGeneration;
+      const available = maxSprites - montage.sprites.length;
+      const results = await Promise.allSettled(files.slice(0, available).map(importSprite));
+      if (generation !== projectGeneration) return;
+      const valid = results.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+      const added = appendSprites(valid);
+      let message = `${added} von ${files.length} PNGs hinzugefügt.`;
+      if (valid.length < results.length) message += ` Unterstützt werden PNGs bis ${maxSpriteDimension} × ${maxSpriteDimension} px und 5 MB.`;
+      if (files.length > available || added < valid.length) message += ` Die Montage hat Platz für ${maxSprites} Sprites.`;
+      byId('notice').textContent = message;
+    });
+    for (let columns = 1; columns <= maxSprites; columns++) {
+      byId('sprite-columns').add(new Option(String(columns), String(columns)));
+    }
+    byId('sprite-columns').addEventListener('change', (event) => {
+      const columns = Number(event.target.value);
+      if (columns !== montage.columns) editMontage(() => { montage.columns = columns; });
+    });
+    byId('sprite-gap').addEventListener('change', (event) => {
+      const gap = event.target.valueAsNumber;
+      if (!integerInRange(gap, 0, 32)) {
+        event.target.value = montage.gap;
+      } else if (gap !== montage.gap) {
+        editMontage(() => { montage.gap = gap; });
+      }
+    });
+    byId('sprite-zoom').addEventListener('change', updateMontageZoom);
+    byId('sprite-left').addEventListener('click', () => moveSprite(-1));
+    byId('sprite-right').addEventListener('click', () => moveSprite(1));
+    byId('sprite-remove').addEventListener('click', () => {
+      if (montage.selected < 0) return;
+      editMontage(() => {
+        montage.sprites.splice(montage.selected, 1);
+        montage.selected = Math.min(montage.selected, montage.sprites.length - 1);
+      });
+    });
+    spriteList.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-sprite]');
+      if (!button) return;
+      montage.selected = Number(button.dataset.sprite);
+      renderSpriteSelection();
+    });
+    montageCanvas.addEventListener('click', (event) => {
+      const bounds = montageCanvas.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) * montageCanvas.width / bounds.width;
+      const y = (event.clientY - bounds.top) * montageCanvas.height / bounds.height;
+      const index = spritePlacements.findIndex((place) =>
+        x >= place.x && x < place.x + place.canvas.width && y >= place.y && y < place.y + place.canvas.height);
+      if (index < 0) return;
+      montage.selected = index;
+      renderSpriteSelection();
+    });
+
+    for (const id of ['undo', 'sprite-undo']) byId(id).addEventListener('click', () => restore(undoStack, redoStack));
+    for (const id of ['redo', 'sprite-redo']) byId(id).addEventListener('click', () => restore(redoStack, undoStack));
     byId('grid-toggle').addEventListener('change', (event) => { byId('pixel-grid').hidden = !event.target.checked; });
     byId('onion-toggle').addEventListener('change', redrawOnion);
     playButton.addEventListener('click', togglePlayback);
@@ -864,7 +1297,8 @@
     const exports = {
       'export-gif': exportGif,
       'export-sheet': () => exportPng(frames, 'pixel-spritesheet.png'),
-      'export-png': () => exportPng([frames[selected]], 'pixel-bild.png')
+      'export-png': () => exportPng([frames[selected]], 'pixel-bild.png'),
+      'export-montage': () => downloadPng(montageCanvas, 'sprite-montage.png')
     };
     const exportMenu = byId('export-menu');
     Object.entries(exports).forEach(([id, run]) => {
@@ -892,6 +1326,7 @@
         }
         return;
       }
+      if (drawingView.hidden) return;
       const shortcut = { b: 'brush', e: 'erase', f: 'fill' }[key];
       if (shortcut) setTool(shortcut);
       if (key === ' ' && !event.target.closest('button, summary') && !event.repeat) {
@@ -901,6 +1336,7 @@
     });
 
     renderProject();
+    renderMontage();
   </script>
 </body>
 </html>
